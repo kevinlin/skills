@@ -32,3 +32,6 @@ infographic/
 # Skill workspace
 *-workspace/
 .skillgantry-workspace/
+
+## Agent Handoff
+.handoff/
