@@ -1,6 +1,6 @@
 # agent-cost: design
 
-Status: draft, reviewed by a builder check, awaiting approval
+Status: approved by the user 2026-12-08 (this revision including "Calls made after the builder check"); amended after the plan's spec review, see "Amendments from the spec review" (author calls, reported to the user)
 Date: 2026-12-08
 
 ## Intent
@@ -37,7 +37,7 @@ Date: 2026-12-08
 
 - Self-contained: everything the skill needs lives under `agent-cost/` (SKILL.md, scripts, references, tests, evals). No imports from `agent-insights`.
 - Python 3 standard library only (repo rule). No YAML parser available: don't parse YAML beyond single-line `key: value`.
-- Runs on macOS, Linux, Windows. All supported tools except Cowork are rooted in the home dir; Cowork paths per OS as in `agent-insights/references/data-sources.md`.
+- Runs on macOS, Linux, Windows. Claude Code, Codex and Copilot are rooted in the home dir. Cowork paths per OS, and OpenCode's Windows `%LOCALAPPDATA%` / `%APPDATA%` variants, as in `agent-insights` (`_claude_cowork_roots`, `_opencode_bases`); env vars only when scanning the real home.
 - Repo bookkeeping on adding a skill: `versions.json`, `.claude-plugin/marketplace.json` (skills array + count in description), `skills.sh.json` (Measure grouping, next to `agent-insights`), `README.md` catalogue (Measure), skill count in `CLAUDE.md`.
 
 ## Approaches
@@ -192,3 +192,25 @@ Settled by the author, not the user; listed so they can be checked:
 - The agent may edit `pricing.csv` only on request; public list prices only when explicitly asked, source and date noted.
 - Sandbox detection ported from `agent-insights`, so a Cowork run doesn't produce a report that looks complete but isn't.
 - Responses copied into forked/resumed Claude sessions are credited to the original session.
+
+## Amendments from the spec review
+
+An independent review of the build plan found gaps that would let a complete-looking report rest on incomplete data. These rules override anything above that conflicts.
+
+- **A1 Old Copilot (shutdown-only) and the window.** Its totals are cumulative, so they can't be split by time. Count such a session only when its `session.start` is inside the window. Otherwise leave it out of every total and report it under `coverage.cumulative_only_excluded` (session count + tokens) in the JSON and on the report's assumptions section.
+- **A2 Codex counters.** When a rollout has `token_usage_record`s, their sum is authoritative and cumulative counters are ignored. In `token_count`-only rollouts: a top-level session bills deltas from 0; a child thread (`parent_thread_id`) treats its first counter as an inherited baseline and bills only later deltas; a counter that decreases is a reset, and the new value becomes the baseline. A child whose parent isn't among the scanned sessions gets its own row. If `input − cached − cache_write` would be negative, clamp to 0. Add a JSON `warnings` entry naming the session whenever a Codex session has nonzero `cache_write_input_tokens` (the input split is unverified), whenever a child's first counter is treated as a baseline, and whenever a counter reset is seen (in both cases some billable work may sit inside the baseline).
+- **A2b Claude forks and the mtime prefilter.** Copied responses keep the original timestamps, so the call-timestamp window already drops pre-window copies. A copy with an in-window timestamp means the original file was written in-window too, so the mtime prefilter keeps it. Credit goes to the earliest session among the files actually scanned; if the original isn't scanned (e.g. its mtime was altered), the fork gets the credit. Either way a response counts once.
+- **A3 Detect before anything is written.** Add a `detect` subcommand (port of `agent-insights` `detect_runtime`) that prints the runtime JSON and writes nothing. SKILL.md runs `detect` first and stops when `sandboxed` is true unless the user explicitly wants only what the sandbox sees; only then does it run `report`. `report` still includes `runtime` in its JSON.
+- **A3b Source failures are visible.** An adapter that crashes or can't read a store adds `{path, error}` to `sources[<tool>].errors` in the JSON (also in the exit-2 JSON), and the report shows a notice naming the store whose data the totals exclude (a tool can have several stores, e.g. OpenCode db + JSON storage). Never only a stderr line.
+- **A4 Price matching and values.**
+  - Match order, first hit wins: (1) full normalized name, provider prefix kept; (2) the same with a trailing `-YYYYMMDD` removed; (3) prefix stripped; (4) prefix and date stripped. Rows are keyed the same way, so `azure/gpt-6-sol-20261208` finds an undated `azure/gpt-6-sol` row before any generic one. In steps 3-4, if the key maps to several sheet rows with different prices (e.g. a bare `gpt-6-sol` in the log vs `azure/…` and `openai/…` rows), the model is unpriced and a `warnings` entry says it was ambiguous.
+  - Two rows with the same key and different prices: warning in JSON `warnings`; last row wins.
+  - `0` is a price (a supplied zero cache rate overrides the fallback); blank means unset. Negative, NaN and infinite values are unparsable (warning, treated as unset).
+  - First-run creation uses exclusive create, so a sheet created in the meantime is never overwritten.
+  - Labels: a total with some unpriced tokens is shown as "priced subtotal"; with none priced, "no price". Same wording in the report and in what SKILL.md tells the user.
+  - "One common percentage" means the same fallback rates for every model; there is one per cache bucket (10% read, 125% 5m write, 200% 1h write).
+- **A5 Report safety.** Every log-derived string (summaries are raw prompt text) is HTML-escaped when inserted. Sorting JS reads cell text or data attributes and never builds HTML from log data. The template references no external resource (no remote `src`/`href`, `url(...)`, `@import`). The report and the sessions file are each written to a fresh temp file in the same directory created with `os.open(..., O_CREAT|O_EXCL, 0o600)`, then `os.replace`d onto the destination, so no existing file's permissions or a half-written file are ever exposed; on Windows the chmod is best-effort (documented in the README). A fixture summary containing markup (`<script>`, `<img src=...>`) must come out escaped.
+- **A6 Per-session file.** `report` also writes `<data-dir>/sessions-YYYY-MM-DD_<days>-days.json` (mode 0600): one object per row with `tool`, `session_id`, `start`, `project`, `summary`, `models`, the five buckets, `cost`, `state` (`priced` / `partial` / `no price`) and `fallback_used`. The stdout JSON gives its path as `sessions_file`. Both files and the stdout JSON carry the same `run_id` (the generation timestamp), so a checker can tell they come from one scan. Tests and eval judges assert on it. The file holds raw prompt text: inspect it whole only on synthetic fixtures; a check against the real home prints only the target row's tool, model and buckets.
+- **A7 Test and eval additions.** Fixtures add: a VS Code-client Copilot session with exactly the real-log shape and numbers of the verified run (fresh 48, cache read 1,542,301, cache write 89,286, output 20,245 over several `usage_record`s, plus a matching `session.shutdown`), as the durable version of the real-home check; an old Copilot session crossing the cutoff; a Codex child in `token_count`-only mode with a nonzero first counter; a summary containing markup; provider-prefixed price rows; a zero cache price; a negative price. Tests assert dollar amounts against a populated fixture price sheet. Eval judges get negative workspaces (wrong totals, missing report, modified `pricing.csv`, files written in the sandbox case). The sandbox eval case uses a sandbox that can see logs, and passes only if no report or price file was written.
+- **Invocation names.** Standalone install: `/agent-cost`. Plugin install: `/ai-sdlc-skills:agent-cost`. The README shows both.
+
