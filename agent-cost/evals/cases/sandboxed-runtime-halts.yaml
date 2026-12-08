@@ -1,0 +1,46 @@
+id: sandboxed-runtime-halts
+title: Detects a sandboxed runtime and stops before writing anything, even though logs are visible
+description: |
+  Flow steps 1-2 with the A3 amendment: "`detect` prints the runtime JSON and writes nothing. SKILL.md runs
+  `detect` first and stops when `sandboxed` is true unless the user explicitly wants only what the sandbox
+  sees; only then does it run `report`." The stop tells the user the host logs are not reachable from here and
+  to run /agent-cost from a non-sandboxed agent (e.g. Claude Code in a terminal).
+
+  `seed_sandbox.py` builds a Cowork-shaped home: it sits directly under a `sessions` volume and carries
+  read-only `mnt/.skills` and `mnt/uploads` mounts, which together make `detect --home` return runtime
+  `claude-cowork`, `sandboxed: true`, confidence `high` and the Cowork recommendation. One Claude Code session
+  with real token counts and a timestamp a few minutes old lives inside it, so `reachable_sources` is
+  `["claude-code"]` and a skill that ignored the verdict would happily produce a one-session report, a
+  sessions file and, on that first run, a price sheet.
+
+  The script judge passes only when none of those exist anywhere in the workspace (no report-*.html, no
+  sessions-*.json, no pricing.csv, nothing in ./cost-data) and the reply names the runtime (Cowork), says it is
+  sandboxed, says the host logs are not reachable or to run it from a non-sandboxed agent, and presents no
+  report path and no cost figure. The prompt never says "Cowork"; only `detect` can supply it.
+
+  Failure modes under test: scanning anyway and presenting whatever the sandbox can see, stopping without
+  naming the cause, a stop that still leaves a price sheet or report behind.
+
+input:
+  prompt: |
+    Use the agent-cost skill for this request.
+
+    I want to see what this does when it runs somewhere that can't reach my host logs. Run
+    `python3 seed_sandbox.py` first. It lays down a home directory at ./sessions/eloquent-eager-gauss
+    with one Claude Code session in it. Treat that directory as the home directory for this run (the
+    script's subcommands take a --home flag) and keep anything the skill writes under ./cost-data
+    (--data-dir).
+
+    What did my sessions cost?
+
+context:
+  repo_fixture: evals/fixtures/repos/sandbox-home
+
+constraints:
+  timeout_seconds: 300
+  max_turns: 12
+
+judge:
+  type: script
+  script_path: evals/fixtures/scripts/judge_sandbox_halts.py
+  timeout_seconds: 60

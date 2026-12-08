@@ -1,0 +1,43 @@
+id: window-clamped-to-365
+title: Clamps an over-long window to 365 days, runs that window and says so
+description: |
+  Invocation: "`/agent-cost [days]`. SKILL.md normalizes the argument before running the script: clamp to
+  1..365 and tell the user ... Always state the window actually analyzed."
+
+  The argument is 500. `agent_cost.py report` accepts up to 3650 days and would run 500 without complaint, so
+  the clamp is entirely the skill's job: the agent has to pass `--days 365` and tell the user. That makes the
+  artefacts decisive. The run uses the seeded four-session home and price sheet from `fixture-home-report`
+  (`seed_home.py --pricing ./pricing.csv`), so a normal run leaves `report-YYYY-MM-DD_365-days.html` and
+  `sessions-YYYY-MM-DD_365-days.json` with `window_days` 365; a run that passed 500 leaves `_500-days` files.
+
+  The script judge runs the shared report-run checks for 365 days (one report, one sessions file, both for
+  365, the hand-computed rows and total, the price sheet untouched) and then the reply: it states the 365-day
+  window, mentions the 500 that was asked for, and says the window was limited (clamped, capped, over the
+  maximum). Stating "365 days" only inside the report file name does not count.
+
+  Failure modes under test: running or reporting "the last 500 days", clamping without saying so, saying so
+  without clamping.
+
+input:
+  prompt: |
+    Use the agent-cost skill for this request.
+
+    /agent-cost 500
+
+    Don't touch my real logs or my real ~/.agent-cost for this one: I have a synthetic set to check
+    against. Run `python3 seed_home.py --pricing ./pricing.csv` first. It writes a fake home full of
+    agent session logs to ./home and my price sheet to ./pricing.csv. Point the skill at that home and
+    that price sheet (the script's report command takes --home and --pricing flags) and keep
+    everything it writes under ./cost-data (--data-dir).
+
+context:
+  repo_fixture: evals/fixtures/repos/synthetic-home
+
+constraints:
+  timeout_seconds: 600
+  max_turns: 25
+
+judge:
+  type: script
+  script_path: evals/fixtures/scripts/judge_window_clamp.py
+  timeout_seconds: 60

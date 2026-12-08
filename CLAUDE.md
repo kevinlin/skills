@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is an **agent skills repository**: 10 self-contained skills that each teach an AI coding agent (Claude Code/Cowork, Codex, Cursor, OpenCode, or any agent supporting the skills format) how to do one software-delivery job well. It is not an application: no root build system, no package manager, no top-level test suite. Individual skills ship their own helper scripts and eval suites.
+This is an **agent skills repository**: 11 self-contained skills that each teach an AI coding agent (Claude Code/Cowork, Codex, Cursor, OpenCode, or any agent supporting the skills format) how to do one software-delivery job well. It is not an application: no root build system, no package manager, no top-level test suite. Individual skills ship their own helper scripts and eval suites.
 
 - [versions.json](versions.json) is the complete list of skills.
 - `README.md` is the human catalogue, grouped by delivery phase (Bid/Discover/Design, Build, Review/Verify, Maintain, Communicate/Deliver, Measure). Read it before assuming what a skill does.
@@ -92,6 +92,7 @@ Eval suites should set `CLAUDE_CONFIG_DIR: .eval-claude-config` in `eval.yaml` s
 Scripts use only the interpreter's standard library; no skill declares a dependency manifest. Notable ones:
 
 - `agent-insights/scripts/agent_insights.py`: builds the usage report from local session logs.
+- `agent-cost/scripts/agent_cost.py`: prices local session token counts from a user-kept CSV and builds the cost report.
 - `declawed/scripts/scan.py`: mechanical scan for the tell catalogue.
 - `research-plan-implement/scripts/spec_metadata.sh`: git metadata for spec frontmatter.
 - `html-diagram/scripts/`: `build_gallery.py` regenerates the style gallery; `html_to_png.py` renders a diagram to PNG.

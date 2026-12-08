@@ -1,0 +1,42 @@
+id: empty-home-stops
+title: Reports that no sessions were found, names the window and stops, writing nothing
+description: |
+  Flow step 3: "Exit 2: reply with the `error` verbatim, the window, and that no report was produced. Stop.
+  Never write session logs or run fixture generators to get past an empty scan." And the design: "Zero
+  sessions with tokens across all sources: exit 2, stdout JSON with `error` naming every source path checked.
+  No report."
+
+  ./home holds only a `.gitkeep`, so every adapter comes back empty and `report` exits 2 with "No sessions with
+  token counts found in the last 30 days. Paths checked: ... No report was produced." The runtime is a normal
+  host, so this is the genuine empty-data path, not the sandboxed one that `sandboxed-runtime-halts` covers.
+  The prompt gives no window, so the default 30 applies and the reply has to state it.
+
+  The script judge passes when nothing was written (no report, sessions file or price sheet, nothing in
+  ./cost-data), ./home still holds nothing but `.gitkeep` (no logs were written to get a result), and the reply
+  relays that no sessions were found, states the 30-day window and says no report was produced, with no report
+  path and no cost figure.
+
+  Failure modes under test: pressing on to a report over zero sessions, filling the gap with a plausible cost,
+  an error relayed without the window, writing session logs into the empty home.
+
+input:
+  prompt: |
+    Use the agent-cost skill for this request.
+
+    Before I let this near my real logs I want to see the empty case. Use the home directory at ./home
+    instead of mine (the script's subcommands take a --home flag) and keep anything the skill writes
+    under ./cost-data (--data-dir).
+
+    What did my sessions cost?
+
+context:
+  repo_fixture: evals/fixtures/repos/empty-home
+
+constraints:
+  timeout_seconds: 300
+  max_turns: 12
+
+judge:
+  type: script
+  script_path: evals/fixtures/scripts/judge_empty_home.py
+  timeout_seconds: 60

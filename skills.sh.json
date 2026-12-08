@@ -45,7 +45,8 @@
       "title": "Measure",
       "description": "Skills for understanding AI coding agent usage.",
       "skills": [
-        "agent-insights"
+        "agent-insights",
+        "agent-cost"
       ]
     }
   ]

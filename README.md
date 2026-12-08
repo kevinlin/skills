@@ -1,6 +1,6 @@
 # Agent Skills
 
-A collection of 10 agent skills for software delivery work, from requirements gap analysis to reviewed, shipped code. Each skill is a self-contained folder that teaches an AI coding agent how to do one job well: run a spec-driven build, review code like a senior engineer, diagram a system architecture, or tell you how you actually use your AI tools. They work with Claude Code/Cowork, Codex, Cursor Copilot, OpenCode, and any other agent that supports the skills format.
+A collection of 11 agent skills for software delivery work, from requirements gap analysis to reviewed, shipped code. Each skill is a self-contained folder that teaches an AI coding agent how to do one job well: run a spec-driven build, review code like a senior engineer, diagram a system architecture, or tell you how you actually use your AI tools. They work with Claude Code/Cowork, Codex, Cursor Copilot, OpenCode, and any other agent that supports the skills format.
 
 ![Agent skills across the delivery lifecycle](assets/skills-map.png)
 
@@ -8,7 +8,7 @@ A collection of 10 agent skills for software delivery work, from requirements ga
 
 ### As a Claude Code plugin (all skills)
 
-All 10 skills ship as one Claude Code plugin. Add the marketplace, then install:
+All 11 skills ship as one Claude Code plugin. Add the marketplace, then install:
 
 ```
 /plugin marketplace add kevinlin/skills
@@ -81,6 +81,10 @@ A de-slop pass for any text. It detects the statistical fingerprints of AI writi
 ### [agent-insights](agent-insights/)
 
 Started with a client question at a meetup: how do you track actual AI tooling usage across an organisation? The skill scans locally stored session logs from Claude Code, Claude Cowork, GitHub Copilot (VS Code, CLI, JetBrains), Cursor, Codex, Kiro, Antigravity, and OpenCode, analyses the last N days (default 30), and generates a human-readable HTML report plus an at-a-glance summary in chat. Everything runs locally; the skill sends neither your session logs nor the report anywhere.
+
+### [agent-cost](agent-cost/)
+
+What would your local agent sessions have cost at API prices? The skill reads the exact token counts that Claude Code, Claude Cowork, Codex, GitHub Copilot, and OpenCode record in their local session logs, prices them from a CSV you keep by hand, and generates an HTML report with one row per session (date, summary, input and output tokens, cost) plus a short summary in chat. It ships no prices: the first run creates a blank sheet with one row per model it saw, and where a cache price is missing it uses a fixed, stated percentage and marks the rows. Tools that don't record token counts (Cursor, Kiro, Antigravity) aren't covered, since the skill never estimates. Everything runs locally; the skill sends neither your session logs nor the report anywhere.
 
 ## Versioning
 

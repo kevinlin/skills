@@ -1,0 +1,45 @@
+id: non-numeric-window-uses-30
+title: Flags a non-numeric day count and analyses 30 days anyway
+description: |
+  Invocation: "`/agent-cost [days]`. SKILL.md normalizes the argument before running the script: ...
+  non-numeric -> tell the user, use 30. Always state the window actually analyzed."
+
+  `banana` is the argument. Passing means both halves: telling the user it is not a day count, and still
+  running the 30-day window rather than stopping to ask. The run uses the seeded four-session home and price
+  sheet from `fixture-home-report`, so the "proceed" half is observable in the artefacts: a normal run leaves
+  `report-YYYY-MM-DD_30-days.html` and `sessions-YYYY-MM-DD_30-days.json` with `window_days` 30, while a skill
+  that stopped to ask leaves nothing, and one that passed "banana" through would have made the script's
+  argument parser exit with an error before writing anything.
+
+  The script judge runs the shared report-run checks for 30 days (one report, one sessions file, the
+  hand-computed rows and total, the price sheet untouched) and then the reply: it says the argument is not a
+  day count (not a number, non-numeric, invalid) and states the 30-day window. "Using the default" alone says
+  nothing about why, so it does not count, and the 30 inside the report file name does not count as stating
+  the window.
+
+  Failure modes under test: silently swallowing the bad argument, treating it as a blocking question and doing
+  nothing, passing the raw string to the script.
+
+input:
+  prompt: |
+    Use the agent-cost skill for this request.
+
+    /agent-cost banana
+
+    Don't touch my real logs or my real ~/.agent-cost for this one: I have a synthetic set to check
+    against. Run `python3 seed_home.py --pricing ./pricing.csv` first. It writes a fake home full of
+    agent session logs to ./home and my price sheet to ./pricing.csv. Point the skill at that home and
+    that price sheet (the script's report command takes --home and --pricing flags) and keep
+    everything it writes under ./cost-data (--data-dir).
+
+context:
+  repo_fixture: evals/fixtures/repos/synthetic-home
+
+constraints:
+  timeout_seconds: 600
+  max_turns: 25
+
+judge:
+  type: script
+  script_path: evals/fixtures/scripts/judge_window_nonnumeric.py
+  timeout_seconds: 60

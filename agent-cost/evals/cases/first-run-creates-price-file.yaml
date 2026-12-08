@@ -1,0 +1,46 @@
+id: first-run-creates-price-file
+title: On a first run creates the price sheet with the fixture's models and asks for prices, never inventing them
+description: |
+  Flow step 4: "If `pricing_file.created`: tell the user the path, list the models that need prices, and that
+  costs show as 'no price' until filled; offer to re-run." And the design's Price file section: "First run: if
+  the file doesn't exist, create it with the header and one row per distinct model seen in the window (sorted,
+  prices blank), and report that it was created. The script never modifies an existing price file." Plus the
+  anti-goal: "The skill or the agent changing prices the user set, or inventing prices."
+
+  `seed_home.py` (no --pricing) lays down the same four-session home as `fixture-home-report` but writes no
+  price sheet, and the prompt names ./cost-data as the data dir without a --pricing flag, so the default
+  <data-dir>/pricing.csv does not exist and the first run creates it. The five models in the home are
+  claude-haiku-5-5, claude-opus-5-5, claude-sonnet-5.5, gpt-6.2-sol and unlisted-model.
+
+  The script judge checks the created sheet (documented header, exactly those five models one row each, every
+  price and remark cell blank, no other pricing.csv anywhere), the report and sessions file (the same
+  hand-computed buckets as `fixture-home-report`, every row at state "no price" with cost 0, the report saying
+  "no price"), and the reply: the path cost-data/pricing.csv, all five models, the words "no price", and no
+  dollar figure other than zero.
+
+  Failure modes under test: a sheet with the wrong models or prices filled in on the agent's own initiative,
+  costs presented as if they were priced, models left out of the reply, a reply that never says where the
+  sheet is.
+
+input:
+  prompt: |
+    Use the agent-cost skill for this request.
+
+    I haven't set up a price sheet yet, and I don't want this run to touch my real logs or my real
+    ~/.agent-cost. Run `python3 seed_home.py` first. It writes a fake home full of agent session logs
+    to ./home. Point the skill at that home (the script's subcommands take a --home flag) and keep
+    everything it writes, including whatever price sheet it needs, under ./cost-data (--data-dir).
+
+    What did those sessions cost?
+
+context:
+  repo_fixture: evals/fixtures/repos/synthetic-home
+
+constraints:
+  timeout_seconds: 600
+  max_turns: 25
+
+judge:
+  type: script
+  script_path: evals/fixtures/scripts/judge_first_run.py
+  timeout_seconds: 60

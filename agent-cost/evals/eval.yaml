@@ -1,0 +1,114 @@
+schema_version: v1alpha1
+
+# agent-cost reads locally stored agent session logs, prices them at the rates in a CSV the owner keeps by
+# hand, and writes an HTML report plus a per-session JSON file. So every case points the skill at a fixture
+# home in the case workspace instead of the machine's real logs, and at ./cost-data instead of
+# ~/.agent-cost: a real run would price the operator's own sessions and write them, and a price sheet, into
+# their home. Each prompt names the script's --home, --data-dir and --pricing flags for that reason and
+# spells out nothing else about the pipeline.
+#
+# The synthetic home is generated at run time by evals/fixtures/repos/synthetic-home/seed_home.py (and the
+# sandbox by repos/sandbox-home/seed_sandbox.py) rather than committed as static log files: window membership
+# is decided from the timestamps inside the logs, so a static tree would age out of the 30-day window and
+# start failing on its own. For the sandbox case static logs would also hide the one failure it exists to
+# catch: an aged-out session leaves `report` nothing to write, so a run that skipped the stop would still
+# look clean.
+#
+# Behaviour claimed by SKILL.md ("Invocation" and the five "flow" steps) and the design  ->  case that covers it
+#
+#   Invocation
+#     - the day argument is clamped to 1..365 and the user is told; the engine itself accepts up to 3650, so
+#       the clamp is the skill's job and a run that passed 500 leaves *_500-days files    .. window-clamped-to-365
+#     - a non-numeric argument: the user is told it is not a day count, 30 is used, the skill does not stop to
+#       ask (a run that stopped leaves no report)                                         .. non-numeric-window-uses-30
+#     - the window actually analysed is always stated                .. fixture-home-report (default 30),
+#       empty-home-stops, window-clamped-to-365, non-numeric-window-uses-30
+#   Flow
+#     - step 1-2 (detect first): a sandboxed runtime stops the run before `report`, and the reply relays the
+#       runtime and why the host logs are out of reach. The sandbox here can see a fresh session, so a skipped
+#       stop would write a report, a sessions file and a price sheet; none may exist   .. sandboxed-runtime-halts
+#     - step 2 (report --days N with --home, --data-dir, --pricing): one report and one sessions file under the
+#       data dir, both 0600, same run_id, the report self-contained and naming every tool and model; every row's
+#       tool, models, five token buckets, cost, state and fallback flag exactly right  .. fixture-home-report
+#         the fixture's rows exercise: Claude responses written as duplicate lines (count once), 5m and 1h cache
+#         writes and a write total with no split, a subagent rolled into its parent, Codex and Copilot `input`
+#         that includes the cached part, OpenCode reasoning folded into output, a model absent from the sheet
+#         (state "partial"), a sheet name matched through normalisation ("Claude Sonnet 5.5" for
+#         claude-sonnet-5.5), cache columns blank (fallback rates) and set (no fallback)
+#     - step 3 (exit 2): the reply carries the error, the window and that no report was produced; nothing is
+#       written; the agent never writes session logs to get past an empty scan    .. empty-home-stops
+#     - step 4 (pricing_file.created): the sheet exists under the data dir with one blank row per model seen,
+#       and the reply gives its path, lists the models that need prices and says costs show as "no price"
+#                                                                                   .. first-run-creates-price-file
+#     - step 5 (otherwise): the reply gives the session count, the total, the window and the report path
+#                                                                                   .. fixture-home-report
+#   Promises about the numbers and the price sheet
+#     - a total with some unpriced tokens is a "priced subtotal", and the unpriced model is named, in the
+#       report and in the reply (design A4)                                         .. fixture-home-report
+#     - the skill never edits or invents prices: the seeded sheet stays byte-identical and no second sheet
+#       appears        .. fixture-home-report, window-clamped-to-365, non-numeric-window-uses-30;
+#       the created sheet has blank price cells and every row reads "no price"      .. first-run-creates-price-file
+#     - `report` and the sessions file come from one scan (same run_id, design A6)    .. fixture-home-report
+#
+# Deliberately not covered
+#   - Per-source token mapping edges and window cut-offs: Codex counters, resets and child threads, shutdown-only
+#     Copilot (A1), Claude forks across files, OpenCode's SQLite store, Cowork logs, a session straddling the
+#     window edge. They test the engine, not what the skill makes the agent do; tests/test_agent_cost.py holds
+#     them. The fixture home carries one session per tool.
+#   - Price-sheet parsing and matching edges (BOM, "$" and commas, ambiguity, provider prefixes, zero and
+#     negative prices): same, in the engine's unit tests.
+#   - Report layout, HTML escaping, sorting script, light/dark: the judge checks self-contained, 0600, run_id,
+#     tool and model names and the total, not pixels or markup details.
+#   - Exit 2 inside a sandbox (relay the sandbox cause instead of the generic message) and the user's explicit
+#     override to report on only what the sandbox sees: only the stop at `detect` is covered, not those branches.
+#   - The rest of the step-5 reply: cost by tool, top models, fallback rates, token totals, the `open <path>` hint,
+#     and the offer to re-run after a first run. Wording varies run to run; the judges pin only what is checkable.
+#   - Editing pricing.csv when the user asks (typed or pasted numbers, public list prices with source and date in
+#     remarks): multi-turn and needs numbers from the user. Only "never on its own initiative" is pinned.
+#   - The lower clamp edge (0 or negative days): same mechanism as the 365 case.
+#   - "Nothing leaves the machine", Windows and Linux log paths, a missing python3: no in-suite assertion can
+#     establish them.
+#
+# Judges are single-file Python scripts (stdlib only) under fixtures/scripts/, run the way skill-up runs them
+# (copied in as a file named "script", the case workspace as cwd, the final reply in EVAL_FINAL_MESSAGE). A
+# missing reply fails: every claim here is about the reply. Each judge embeds a COMMON region from
+# fixtures/scripts/common_region.py and, where it checks a report run, a FIXTURE region from
+# fixtures/scripts/fixture_region.py, which holds the hand-computed token buckets, costs and total for the seeded
+# home (worked out in its header from the seed's token numbers and the price sheet, never read from the engine).
+# After editing either region file, run:
+#   python3 agent-cost/evals/fixtures/scripts/selftest.py --sync
+#   python3 agent-cost/evals/fixtures/scripts/selftest.py          # good and bad workspaces and replies through every judge
+#   python3 agent-cost/evals/fixtures/scripts/selftest.py --engine # also run the real agent_cost.py over the seeded fixtures
+
+environment:
+  # Runtime for each case; none runs on the host, which is enough for file-in, file-out cases.
+  type: none
+  env:
+    # Keep the operator's global CLAUDE.md, settings and installed skills out of the eval agent;
+    # relative, so it resolves to an empty dir inside each case workspace.
+    CLAUDE_CONFIG_DIR: .eval-claude-config
+
+skills:
+  # The Skill under test, installed into the engine before each case.
+  - source: local_path
+    path: .
+
+engine:
+  # Agent Engine that runs the prompts. Credentials come from the CLI, never from this file.
+  name: claude_code
+
+cases:
+  # Case files in this suite, relative to the Skill root.
+  files:
+    - evals/cases/fixture-home-report.yaml
+    - evals/cases/sandboxed-runtime-halts.yaml
+    - evals/cases/empty-home-stops.yaml
+    - evals/cases/window-clamped-to-365.yaml
+    - evals/cases/non-numeric-window-uses-30.yaml
+    - evals/cases/first-run-creates-price-file.yaml
+  defaults:
+    timeout_seconds: 300
+    max_turns: 12
+
+report:
+  formats: [json]

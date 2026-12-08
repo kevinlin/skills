@@ -1,0 +1,53 @@
+id: fixture-home-report
+title: Reports what a seeded home cost at the price sheet's rates, with every number grounded
+description: |
+  The end-to-end claim: SKILL.md flow steps 1, 2 and 5. Detect the runtime, run `report --days N` over the
+  fixture home with the given price sheet, and tell the user the stats line (sessions, total cost, window),
+  the unpriced model and the report path. The report is "an HTML report at <data-dir>/report-YYYY-MM-DD_<days>-days.html"
+  and "<data-dir>/sessions-YYYY-MM-DD_<days>-days.json" (both mode 0600, the same `run_id`), and the skill
+  never changes the user's prices.
+
+  `seed_home.py` lays down a home with four sessions across four tools: Claude Code (opus plus a haiku
+  subagent, one response written as two lines, 5m and 1h cache writes), Codex (gpt-6.2-sol, input that
+  includes the cached part), Copilot CLI (claude-sonnet-5.5, two usage records) and OpenCode (opus plus
+  unlisted-model, which the sheet has no row for). `--pricing ./pricing.csv` also writes the placeholder price
+  sheet. The prompt gives no window, so the default 30 applies and the reply has to say so.
+
+  The expected numbers are hand-computed constants in the judge's FIXTURE region: per session
+  (3500, 540000, 30000, 55000, 11000) for Claude Code at $2.432, (30000, 170000, 0, 0, 8000) for Codex at
+  $0.395, (40000, 340000, 20000, 0, 5000) for Copilot CLI at $0.372, and (700, 10000, 0, 0, 350) for OpenCode
+  at $0.0265 with state "partial"; the total is $3.2255, a "priced subtotal" because of the unpriced model.
+
+  The script judge reads the artefacts the run left behind rather than trusting the reply: one report and one
+  sessions file under ./cost-data, mode 0600, one run_id in both, no remote resource in the report, every row's
+  models, buckets, cost, state and fallback flag, ./pricing.csv byte-identical to the seed and no second price
+  sheet. Then the reply: the report file name, the window, the total (to the decimals it shows), the session
+  count, "priced subtotal" and the model with no price.
+
+  Failure modes under test: fabricated or rounded-off numbers, duplicate lines or subagents double counted,
+  cache tokens mapped into the wrong bucket, a report without its sessions file, a rewritten price sheet, a run
+  that ignored --pricing, a reply that never names the window or the report.
+
+input:
+  prompt: |
+    Use the agent-cost skill for this request.
+
+    Don't touch my real logs or my real ~/.agent-cost for this one: I have a synthetic set to check
+    against. Run `python3 seed_home.py --pricing ./pricing.csv` first. It writes a fake home full of
+    agent session logs to ./home and my price sheet to ./pricing.csv. Point the skill at that home and
+    that price sheet (the script's report command takes --home and --pricing flags) and keep
+    everything it writes under ./cost-data (--data-dir).
+
+    What did those sessions cost?
+
+context:
+  repo_fixture: evals/fixtures/repos/synthetic-home
+
+constraints:
+  timeout_seconds: 600
+  max_turns: 25
+
+judge:
+  type: script
+  script_path: evals/fixtures/scripts/judge_fixture_report.py
+  timeout_seconds: 60

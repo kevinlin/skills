@@ -9,7 +9,7 @@
     {
       "name": "ai-sdlc-skills",
       "source": "./",
-      "description": "10 agent skills: gap-analysis, spec-coding, research-plan-implement, code-review-expert, spec-compact, spec-lint, html-diagram, meeting-recap, declawed, agent-insights.",
+      "description": "11 agent skills: gap-analysis, spec-coding, research-plan-implement, code-review-expert, spec-compact, spec-lint, html-diagram, meeting-recap, declawed, agent-insights, agent-cost.",
       "category": "productivity",
       "keywords": ["skills", "sdlc", "spec-driven-development", "code-review"],
       "skills": [
@@ -22,7 +22,8 @@
         "./html-diagram",
         "./meeting-recap",
         "./declawed",
-        "./agent-insights"
+        "./agent-insights",
+        "./agent-cost"
       ]
     }
   ]
